@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FurFund demo</title><style>
+body{font:16px/1.5 system-ui,sans-serif;max-width:640px;margin:auto;padding:16px;color:#222;background:#fffaf4}
+h1{margin:0}label{display:block;margin:10px 0}input,select,textarea{font:inherit;width:100%;box-sizing:border-box;padding:6px}
+input[type=checkbox]{width:auto}button{font:inherit;padding:10px 18px;border:0;border-radius:8px;background:#c2410c;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
+.card{background:#fff;border:1px solid #eadfd2;border-radius:12px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.warn{background:#fef3c7;padding:10px;border-radius:8px}img{max-width:100%;border-radius:8px}[hidden]{display:none}</style></head><body>
+<h1>FurFund</h1><p>Make a sponsorship page for a rescue animal. <b>Demo: no real money is taken.</b></p>
+<p id="status" class="warn" hidden></p>
+<form id="f" class="card">
+<label>Name<input name="name" maxlength="40"></label>
+<label>Animal<select name="type"><option value="dog">Dog</option><option value="cat">Cat</option></select></label>
+<label>Age in months<input name="age" type="number" min="0" max="300" required></label>
+<label>Sex<select name="gender"><option value="female">Female</option><option value="male">Male</option><option value="group">Mixed group</option></select></label>
+<label>Number of animals in this listing<input name="quantity" type="number" min="1" max="20" value="1" required></label>
+<label>Adult size<select name="size"><option value="1">Small</option><option value="2" selected>Medium</option><option value="3">Large</option><option value="4">Extra large</option></select></label>
+<label>Fur<select name="fur"><option value="1">Short</option><option value="2">Medium</option><option value="3">Long</option></select></label>
+<label>Health<select name="health"><option value="1">Healthy</option><option value="2">Minor injury</option><option value="3">Serious injury</option></select></label>
+<label><input type="checkbox" name="mixed"> Mixed breed</label><label><input type="checkbox" name="vaccinated"> Vaccinated</label>
+<label><input type="checkbox" name="dewormed"> Dewormed</label><label><input type="checkbox" name="sterilized"> Sterilised</label>
+<label><input type="checkbox" name="video"> Has a video</label>
+<label>Adoption fee (RM)<input name="fee" type="number" min="0" value="0" required></label>
+<label>Number of photos<input name="photos" type="number" min="0" max="30" value="1" required></label>
+<label>Cover photo (stays on your device)<input type="file" name="photo" accept="image/*"></label>
+<label>Their story<textarea name="description" rows="5" maxlength="2000"></textarea></label>
+<label>Monthly care cost for this listing (RM)<input name="cost" type="number" min="10" max="10000" value="120" required></label>
+<button>Make sponsorship page</button></form>
+<div id="out" class="card" hidden><img id="pic" alt="" hidden><h2 id="title"></h2><p id="story"></p>
+<p id="risk"></p><ul id="tips"></ul><p><b>Help cover RM<span id="cost"></span> of care this month</b></p><div id="asks"></div><p id="paid"></p></div>
+<script src="score.js"></script><script>
+const $=id=>document.getElementById(id);let M,url;
+fetch('model.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(m=>{
+ if(m.checks.some(c=>Math.abs(predict(m,c.x)-c.p)>1e-6))throw 0;M=m;
+ if(m.synthetic){$('status').textContent='Practice model trained on random data. Scores are meaningless until you add the real model.json.';$('status').hidden=false}
+}).catch(()=>{$('status').textContent='The model could not be loaded. Serve this folder over http and check model.json.';$('status').hidden=false});
+$('f').onsubmit=e=>{e.preventDefault();if(!M)return;const d=new FormData(e.target);
+ const a={name:d.get('name'),type:d.get('type'),gender:d.get('gender'),description:d.get('description')};
+ for(const k of ['age','quantity','size','fur','health','fee','photos','cost'])a[k]=Number(d.get(k));
+ for(const k of ['mixed','vaccinated','dewormed','sterilized','video'])a[k]=d.has(k);
+ const x=features(a),p=predict(M,x),name=a.name.trim()||'This friend';
+ $('title').textContent='Sponsor '+name;$('story').textContent=a.description.trim()||'No story yet.';
+ $('risk').textContent=`Estimated chance of still waiting after 100 days: ${Math.round(p*100)}% (typical: ${Math.round(M.base_rate*100)}%).`+(p>=M.threshold?' Priority for sponsors.':'');
+ const tries=[['Add more photos',{photos:Math.max(a.photos,5)}],['Write a fuller story',{description:a.description.trim().padEnd(400,'.')}],['Give them a name',{name:a.name.trim()||'Milo'}],['Add a short video',{video:true}]];
+ const tips=tries.map(([t,c])=>[t,p-predict(M,features({...a,...c}))]).filter(t=>t[1]>.01).sort((m,n)=>n[1]-m[1]);
+ $('tips').replaceChildren(...tips.map(([t])=>{const li=document.createElement('li');li.textContent=t+' (profiles like this tended to be adopted sooner)';return li}));
+ $('cost').textContent=a.cost;$('paid').textContent='';
+ $('asks').replaceChildren(...[.1,.25,1].map(s=>{const b=document.createElement('button'),v=Math.max(5,Math.ceil(a.cost*s/5)*5);b.type='button';b.textContent='Give RM'+v;b.onclick=()=>$('paid').textContent=`Simulated: RM${v} pledged to ${name}. Nothing was charged.`;return b}));
+ if(url)URL.revokeObjectURL(url);const file=d.get('photo');$('pic').hidden=!file.size;if(file.size)$('pic').src=url=URL.createObjectURL(file);
+ $('out').hidden=false;$('out').scrollIntoView({behavior:'smooth'})};
+</script></body></html>
